@@ -18,6 +18,191 @@ interface VerifierDashboardProps {
 
 const placeholder_icon_svg = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2394a3b8'%3E%3Cpath d='M24 20.993V24H0v-2.993A2 2 0 002 19h20a2 2 0 002 1.993zM16.003 9.993a4 4 0 10-8 0 4 4 0 008 0zM12 0C9.79 0 8 1.79 8 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4z'/%3E%3C/svg%3E`;
 
+const generateTraineeReport = (trainee: User, activities: ActivityLog[], attendance: Attendance[]) => {
+    const approvedCount = activities.filter(act => act.status === 'approved').length;
+    const pendingCount = activities.filter(act => act.status === 'pending').length;
+    const repeatCount = activities.filter(act => act.status === 'repeat').length;
+
+    const uniqueSkills = new Set(
+        activities
+            .filter(a => a.status === 'approved')
+            .flatMap(a => a.skillsAcquired || [])
+    );
+    const skillsCount = uniqueSkills.size;
+
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        alert('Please allow popups to print the report.');
+        return;
+    }
+
+    const statsHtml = `
+        <div class="stats-container">
+            <div class="stat-box">
+                <div class="stat-value text-green">${approvedCount}</div>
+                <div class="stat-label">Approved</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-value text-yellow">${pendingCount}</div>
+                <div class="stat-label">Pending</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-value text-red">${repeatCount}</div>
+                <div class="stat-label">Repeat</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-value">${skillsCount}</div>
+                <div class="stat-label">Skills Acquired</div>
+            </div>
+        </div>
+    `;
+
+    const activitiesHtml = activities.length > 0 ? `
+        <table class="table">
+            <thead>
+                <tr>
+                    <th style="width: 15%">Date</th>
+                    <th style="width: 15%">Location</th>
+                    <th style="width: 30%">Description</th>
+                    <th style="width: 15%">Skills</th>
+                    <th style="width: 10%">Duration</th>
+                    <th style="width: 15%">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${activities.map(act => `
+                    <tr>
+                        <td>${new Date(act.date).toLocaleDateString()}</td>
+                        <td>${act.place}</td>
+                        <td>${act.description}</td>
+                        <td>${(act.skillsAcquired || []).join(', ')}</td>
+                        <td>${act.durationHours} hrs</td>
+                        <td><span class="badge badge-${act.status}">${act.status}</span></td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    ` : '<p>No activities logged.</p>';
+
+    const attendanceHtml = attendance.length > 0 ? `
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Trainee Signed</th>
+                    <th>Trainer Signed</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${attendance.map(att => `
+                    <tr>
+                        <td>${new Date(att.date).toLocaleDateString()}</td>
+                        <td>${att.traineeSigned ? 'Yes' : 'No'}</td>
+                        <td>${att.trainerSigned ? 'Yes' : 'No'}</td>
+                         <td>${att.traineeSigned ? '<span class="text-green">Present</span>' : '<span class="text-red">Absent</span>'}</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    ` : '<p>No attendance records.</p>';
+
+    const htmlContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Report: ${trainee.name}</title>
+            <style>
+                body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #333; padding: 40px; max-width: 1000px; margin: 0 auto; }
+                .header { display: flex; justify-content: space-between; border-bottom: 2px solid #eee; padding-bottom: 20px; margin-bottom: 30px; }
+                .logo-text { font-size: 24px; font-weight: bold; color: #4f46e5; }
+                .report-title { font-size: 18px; color: #666; text-align: right; }
+                .section { margin-bottom: 40px; }
+                .section-title { font-size: 18px; font-weight: bold; color: #1e293b; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+                .profile-container { display: flex; gap: 30px; align-items: flex-start; }
+                .profile-img { width: 120px; height: 120px; border-radius: 10px; object-fit: cover; border: 4px solid #f1f5f9; }
+                .bio-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; font-size: 14px; width: 100%; }
+                .bio-item { display: flex; }
+                .label { font-weight: 600; color: #64748b; width: 130px; flex-shrink: 0; }
+                .value { color: #1e293b; }
+                .full-width { grid-column: span 2; }
+                .stats-container { display: flex; gap: 20px; margin-bottom: 20px; }
+                .stat-box { border: 1px solid #eee; border-radius: 8px; padding: 15px; flex: 1; text-align: center; background: #f8fafc; }
+                .stat-value { font-size: 24px; font-weight: bold; }
+                .stat-label { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 1px; margin-top: 5px; }
+                .text-green { color: #16a34a; }
+                .text-yellow { color: #ca8a04; }
+                .text-red { color: #dc2626; }
+                .table { width: 100%; border-collapse: collapse; font-size: 13px; }
+                .table th { text-align: left; background: #f8fafc; padding: 12px; border-bottom: 2px solid #e2e8f0; font-weight: 600; color: #475569; }
+                .table td { padding: 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+                .badge { padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+                .badge-approved { background: #dcfce7; color: #166534; }
+                .badge-pending { background: #fef9c3; color: #854d0e; }
+                .badge-repeat { background: #fee2e2; color: #991b1b; }
+                @media print {
+                    body { padding: 20px; }
+                    .no-print { display: none; }
+                    button { display: none; }
+                    .page-break { page-break-before: always; }
+                }
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <div class="logo-text">PAF Youth Centre LogBook</div>
+                <div class="report-title">
+                    <div>Trainee Progress Report</div>
+                    <div style="font-size: 14px; margin-top: 5px;">Generated on: ${new Date().toLocaleDateString()}</div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">Trainee Profile</div>
+                <div class="profile-container">
+                    <img src="${trainee.profilePictureUrl || placeholder_icon_svg}" class="profile-img" alt="Profile Picture" />
+                    <div class="bio-grid">
+                        <div class="bio-item"><span class="label">Name:</span> <span class="value">${trainee.name}</span></div>
+                        <div class="bio-item"><span class="label">Admission No:</span> <span class="value">${trainee.admissionNumber || 'N/A'}</span></div>
+                        <div class="bio-item"><span class="label">Department:</span> <span class="value">${trainee.department || 'N/A'}</span></div>
+                        <div class="bio-item"><span class="label">Session:</span> <span class="value">${trainee.session || 'N/A'}</span></div>
+                        <div class="bio-item"><span class="label">Position:</span> <span class="value">${trainee.position || 'N/A'}</span></div>
+                        <div class="bio-item"><span class="label">Gender:</span> <span class="value">${trainee.gender || 'N/A'}</span></div>
+                        <div class="bio-item"><span class="label">Date of Birth:</span> <span class="value">${trainee.dateOfBirth ? new Date(trainee.dateOfBirth).toLocaleDateString() : 'N/A'}</span></div>
+                        <div class="bio-item"><span class="label">Contact:</span> <span class="value">${trainee.phoneNumber || 'N/A'}</span></div>
+                        <div class="bio-item full-width"><span class="label">Email:</span> <span class="value">${trainee.email || 'N/A'}</span></div>
+                        <div class="bio-item full-width"><span class="label">Address:</span> <span class="value">${trainee.contactAddress || 'N/A'}</span></div>
+                        <div class="bio-item full-width"><span class="label">Prior Experience:</span> <span class="value">${trainee.priorExperience || 'N/A'}</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">Activity Summary</div>
+                ${statsHtml}
+            </div>
+
+            <div class="section">
+                <div class="section-title">Activity Log</div>
+                ${activitiesHtml}
+            </div>
+
+            <div class="section">
+                <div class="section-title">Attendance Record</div>
+                ${attendanceHtml}
+            </div>
+
+            <script>
+                window.onload = function() { window.print(); }
+            </script>
+        </body>
+        </html>
+    `;
+
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+};
+
 const RichTextEditor: React.FC<{ value: string; onChange: (value: string) => void; placeholder?: string; themeConfig: ThemeConfig }> = ({ value, onChange, placeholder, themeConfig }) => {
     const editorRef = useRef<HTMLDivElement>(null);
     const [isPlaceholderVisible, setIsPlaceholderVisible] = useState(false);
@@ -130,6 +315,9 @@ const TraineeDetails: React.FC<{
 
     const pendingActivityIds = activities.filter(a => a.status === 'pending').map(a => a.id);
     const allPendingSelected = pendingActivityIds.length > 0 && pendingActivityIds.every(id => selectedActivities.includes(id));
+    const selectedPendingCount = selectedActivities.filter(id => 
+        activities.find(a => a.id === id)?.status === 'pending'
+    ).length;
 
     const handleSelectAll = () => {
         if (allPendingSelected) {
@@ -142,6 +330,14 @@ const TraineeDetails: React.FC<{
     const handleBulkApprove = async () => {
         setIsBulkProcessing(true);
         await onBulkUpdateStatus(selectedActivities, 'approved');
+        setIsBulkProcessing(false);
+        setSelectedActivities([]);
+    };
+
+    const handleApproveAllPending = async () => {
+        if (pendingActivityIds.length === 0) return;
+        setIsBulkProcessing(true);
+        await onBulkUpdateStatus(pendingActivityIds, 'approved');
         setIsBulkProcessing(false);
         setSelectedActivities([]);
     };
@@ -211,177 +407,7 @@ const TraineeDetails: React.FC<{
     const skillsCount = uniqueSkills.size;
 
     const handlePrintReport = () => {
-        const printWindow = window.open('', '_blank');
-        if (!printWindow) {
-            alert('Please allow popups to print the report.');
-            return;
-        }
-    
-        const statsHtml = `
-            <div class="stats-container">
-                <div class="stat-box">
-                    <div class="stat-value text-green">${approvedCount}</div>
-                    <div class="stat-label">Approved</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-value text-yellow">${pendingCount}</div>
-                    <div class="stat-label">Pending</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-value text-red">${repeatCount}</div>
-                    <div class="stat-label">Repeat</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-value">${skillsCount}</div>
-                    <div class="stat-label">Skills Acquired</div>
-                </div>
-            </div>
-        `;
-    
-        const activitiesHtml = activities.length > 0 ? `
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th style="width: 15%">Date</th>
-                        <th style="width: 15%">Location</th>
-                        <th style="width: 30%">Description</th>
-                        <th style="width: 15%">Skills</th>
-                        <th style="width: 10%">Duration</th>
-                        <th style="width: 15%">Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${activities.map(act => `
-                        <tr>
-                            <td>${new Date(act.date).toLocaleDateString()}</td>
-                            <td>${act.place}</td>
-                            <td>${act.description}</td>
-                            <td>${act.skillsAcquired.join(', ')}</td>
-                            <td>${act.durationHours} hrs</td>
-                            <td><span class="badge badge-${act.status}">${act.status}</span></td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            </table>
-        ` : '<p>No activities logged.</p>';
-    
-        const attendanceHtml = attendance.length > 0 ? `
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Trainee Signed</th>
-                        <th>Trainer Signed</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${attendance.map(att => `
-                        <tr>
-                            <td>${new Date(att.date).toLocaleDateString()}</td>
-                            <td>${att.traineeSigned ? 'Yes' : 'No'}</td>
-                            <td>${att.trainerSigned ? 'Yes' : 'No'}</td>
-                             <td>${att.traineeSigned ? '<span class="text-green">Present</span>' : '<span class="text-red">Absent</span>'}</td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            </table>
-        ` : '<p>No attendance records.</p>';
-    
-        const htmlContent = `
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Report: ${trainee.name}</title>
-                <style>
-                    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #333; padding: 40px; max-width: 1000px; margin: 0 auto; }
-                    .header { display: flex; justify-content: space-between; border-bottom: 2px solid #eee; padding-bottom: 20px; margin-bottom: 30px; }
-                    .logo-text { font-size: 24px; font-weight: bold; color: #4f46e5; }
-                    .report-title { font-size: 18px; color: #666; text-align: right; }
-                    .section { margin-bottom: 40px; }
-                    .section-title { font-size: 18px; font-weight: bold; color: #1e293b; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
-                    .profile-container { display: flex; gap: 30px; align-items: flex-start; }
-                    .profile-img { width: 120px; height: 120px; border-radius: 10px; object-fit: cover; border: 4px solid #f1f5f9; }
-                    .bio-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; font-size: 14px; width: 100%; }
-                    .bio-item { display: flex; }
-                    .label { font-weight: 600; color: #64748b; width: 130px; flex-shrink: 0; }
-                    .value { color: #1e293b; }
-                    .full-width { grid-column: span 2; }
-                    .stats-container { display: flex; gap: 20px; margin-bottom: 20px; }
-                    .stat-box { border: 1px solid #eee; border-radius: 8px; padding: 15px; flex: 1; text-align: center; background: #f8fafc; }
-                    .stat-value { font-size: 24px; font-weight: bold; }
-                    .stat-label { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 1px; margin-top: 5px; }
-                    .text-green { color: #16a34a; }
-                    .text-yellow { color: #ca8a04; }
-                    .text-red { color: #dc2626; }
-                    .table { width: 100%; border-collapse: collapse; font-size: 13px; }
-                    .table th { text-align: left; background: #f8fafc; padding: 12px; border-bottom: 2px solid #e2e8f0; font-weight: 600; color: #475569; }
-                    .table td { padding: 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
-                    .badge { padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
-                    .badge-approved { background: #dcfce7; color: #166534; }
-                    .badge-pending { background: #fef9c3; color: #854d0e; }
-                    .badge-repeat { background: #fee2e2; color: #991b1b; }
-                    @media print {
-                        body { padding: 20px; }
-                        .no-print { display: none; }
-                        button { display: none; }
-                        .page-break { page-break-before: always; }
-                    }
-                </style>
-            </head>
-            <body>
-                <div class="header">
-                    <div class="logo-text">PAF Youth Centre LogBook</div>
-                    <div class="report-title">
-                        <div>Trainee Progress Report</div>
-                        <div style="font-size: 14px; margin-top: 5px;">Generated on: ${new Date().toLocaleDateString()}</div>
-                    </div>
-                </div>
-    
-                <div class="section">
-                    <div class="section-title">Trainee Profile</div>
-                    <div class="profile-container">
-                        <img src="${trainee.profilePictureUrl || placeholder_icon_svg}" class="profile-img" alt="Profile Picture" />
-                        <div class="bio-grid">
-                            <div class="bio-item"><span class="label">Name:</span> <span class="value">${trainee.name}</span></div>
-                            <div class="bio-item"><span class="label">Admission No:</span> <span class="value">${trainee.admissionNumber || 'N/A'}</span></div>
-                            <div class="bio-item"><span class="label">Department:</span> <span class="value">${trainee.department || 'N/A'}</span></div>
-                            <div class="bio-item"><span class="label">Session:</span> <span class="value">${trainee.session || 'N/A'}</span></div>
-                            <div class="bio-item"><span class="label">Position:</span> <span class="value">${trainee.position || 'N/A'}</span></div>
-                            <div class="bio-item"><span class="label">Gender:</span> <span class="value">${trainee.gender || 'N/A'}</span></div>
-                            <div class="bio-item"><span class="label">Date of Birth:</span> <span class="value">${trainee.dateOfBirth ? new Date(trainee.dateOfBirth).toLocaleDateString() : 'N/A'}</span></div>
-                            <div class="bio-item"><span class="label">Contact:</span> <span class="value">${trainee.phoneNumber || 'N/A'}</span></div>
-                            <div class="bio-item full-width"><span class="label">Email:</span> <span class="value">${trainee.email || 'N/A'}</span></div>
-                            <div class="bio-item full-width"><span class="label">Address:</span> <span class="value">${trainee.contactAddress || 'N/A'}</span></div>
-                            <div class="bio-item full-width"><span class="label">Prior Experience:</span> <span class="value">${trainee.priorExperience || 'N/A'}</span></div>
-                        </div>
-                    </div>
-                </div>
-    
-                <div class="section">
-                    <div class="section-title">Activity Summary</div>
-                    ${statsHtml}
-                </div>
-    
-                <div class="section">
-                    <div class="section-title">Activity Log</div>
-                    ${activitiesHtml}
-                </div>
-    
-                <div class="section">
-                    <div class="section-title">Attendance Record</div>
-                    ${attendanceHtml}
-                </div>
-    
-                <script>
-                    window.onload = function() { window.print(); }
-                </script>
-            </body>
-            </html>
-        `;
-    
-        printWindow.document.write(htmlContent);
-        printWindow.document.close();
+        generateTraineeReport(trainee, activities, attendance);
     };
 
     const today = new Date().toISOString().split('T')[0];
@@ -473,12 +499,26 @@ const TraineeDetails: React.FC<{
                                 <label htmlFor="selectAllPending" className="text-sm font-medium text-slate-700 dark:text-slate-300">Select all pending ({pendingActivityIds.length})</label>
                             </div>
                             <div className="flex items-center gap-2">
-                                <button onClick={handleBulkApprove} disabled={selectedActivities.length === 0 || isBulkProcessing} className="flex items-center gap-1 text-xs px-3 py-1.5 bg-green-500 text-white rounded-md hover:bg-green-600 disabled:bg-slate-400 disabled:cursor-not-allowed transition-colors">
-                                    <CheckIcon className="w-4 h-4" /> Approve Selected ({selectedActivities.length})
-                                </button>
-                                <button onClick={handleBulkRepeat} disabled={selectedActivities.length === 0 || isBulkProcessing} className="flex items-center gap-1 text-xs px-3 py-1.5 bg-red-500 text-white rounded-md hover:bg-red-600 disabled:bg-slate-400 disabled:cursor-not-allowed transition-colors">
-                                    <ArrowUturnLeftIcon className="w-4 h-4" /> Repeat Selected ({selectedActivities.length})
-                                </button>
+                                {pendingActivityIds.length > 0 && selectedActivities.length > 0 && (
+                                    <button 
+                                        onClick={handleApproveAllPending} 
+                                        disabled={isBulkProcessing} 
+                                        className="flex items-center gap-1 text-xs px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-slate-400 disabled:cursor-not-allowed transition-colors mr-2 shadow-sm"
+                                        title="Approve all pending logs"
+                                    >
+                                        <CheckIcon className="w-4 h-4" /> Approve All Pending ({pendingActivityIds.length})
+                                    </button>
+                                )}
+                                {selectedPendingCount > 0 && (
+                                    <>
+                                        <button onClick={handleBulkApprove} disabled={selectedActivities.length === 0 || isBulkProcessing} className="flex items-center gap-1 text-xs px-3 py-1.5 bg-green-500 text-white rounded-md hover:bg-green-600 disabled:bg-slate-400 disabled:cursor-not-allowed transition-colors">
+                                            <CheckIcon className="w-4 h-4" /> Approve Selected ({selectedActivities.length})
+                                        </button>
+                                        <button onClick={handleBulkRepeat} disabled={selectedActivities.length === 0 || isBulkProcessing} className="flex items-center gap-1 text-xs px-3 py-1.5 bg-red-500 text-white rounded-md hover:bg-red-600 disabled:bg-slate-400 disabled:cursor-not-allowed transition-colors">
+                                            <ArrowUturnLeftIcon className="w-4 h-4" /> Repeat Selected ({selectedActivities.length})
+                                        </button>
+                                    </>
+                                )}
                             </div>
                         </div>
                     )}
@@ -764,6 +804,17 @@ const VerifierDashboard: React.FC<VerifierDashboardProps> = ({ users, activities
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
+                                    <button 
+                                        onClick={() => {
+                                            const tActivities = activities.filter(a => a.userId === trainee.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+                                            const tAttendance = attendance.filter(a => a.userId === trainee.id).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+                                            generateTraineeReport(trainee, tActivities, tAttendance);
+                                        }}
+                                        className={`flex items-center gap-1.5 text-sm font-medium rounded-md border ${themeConfig.primaryBorder} dark:border-slate-600 ${themeConfig.primaryText} dark:text-slate-300 hover:${themeConfig.lightBgSelected} dark:hover:bg-slate-700 px-3 py-1.5 transition-colors`}
+                                        title="Print Report"
+                                    >
+                                        <PrinterIcon className="w-4 h-4" /> <span className="hidden sm:inline">Print</span>
+                                    </button>
                                     <button onClick={() => onEditUser(trainee.id)} className={`flex items-center gap-1.5 text-sm font-medium rounded-md border ${themeConfig.primaryBorder} dark:border-slate-600 ${themeConfig.primaryText} dark:text-slate-300 hover:${themeConfig.lightBgSelected} dark:hover:bg-slate-700 px-3 py-1.5 transition-colors`}>
                                         <PencilIcon className="w-4 h-4" /> <span className="hidden sm:inline">Edit</span>
                                     </button>

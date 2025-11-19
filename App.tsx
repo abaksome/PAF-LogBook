@@ -287,6 +287,7 @@ const Login: React.FC<{
 
 const App: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<Page>('PROFILE');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   
   // State for data that comes from DB
   const [users, setUsers] = useState<User[]>([]);
@@ -373,6 +374,16 @@ const App: React.FC = () => {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, [loadData]);
 
+  const handleNavigate = (page: Page) => {
+    if (hasUnsavedChanges) {
+        if (!window.confirm('You have unsaved changes. Are you sure you want to leave?')) {
+            return;
+        }
+        setHasUnsavedChanges(false);
+    }
+    setCurrentPage(page);
+  };
+
   const handleLogin = (userId: string) => {
     setLoggedInUserId(userId);
     const user = users.find(u => u.id === userId);
@@ -381,6 +392,7 @@ const App: React.FC = () => {
   
   const handleLogout = () => {
     setLoggedInUserId(null);
+    setHasUnsavedChanges(false);
   };
   
   const addUser = async (userData: User, password?: string) => {
@@ -469,6 +481,12 @@ const App: React.FC = () => {
   };
 
   const handleCancelEdit = () => {
+    if (hasUnsavedChanges) {
+        if (!window.confirm('You have unsaved changes. Are you sure you want to discard them?')) {
+            return;
+        }
+        setHasUnsavedChanges(false);
+    }
     setEditingUserId(null);
     if (loggedInUser?.role !== 'trainee') {
         setCurrentPage('SETTINGS');
@@ -618,9 +636,10 @@ const App: React.FC = () => {
                   onCancel={handleCancelEdit}
                   mode={editingUserId === 'new' ? 'create' : 'edit'}
                   themeConfig={themeConfig}
+                  setHasUnsavedChanges={setHasUnsavedChanges}
                 />;
       case 'ACTIVITIES':
-        return <ActivitiesLog users={users} loggedInUser={loggedInUser} activities={activities} addActivity={addActivity} updateTrainerComment={updateTrainerComment} themeConfig={themeConfig} />;
+        return <ActivitiesLog users={users} loggedInUser={loggedInUser} activities={activities} addActivity={addActivity} updateTrainerComment={updateTrainerComment} themeConfig={themeConfig} setHasUnsavedChanges={setHasUnsavedChanges} />;
       case 'ATTENDANCE':
         return <Attendance users={users} loggedInUser={loggedInUser} attendance={attendance} markAttendance={markAttendance} updateAbsenceReason={updateAbsenceReason} logAbsence={logAbsence} themeConfig={themeConfig} />;
       case 'VERIFIER':
@@ -664,7 +683,7 @@ const App: React.FC = () => {
     <div className="min-h-screen font-sans">
       <Header 
         currentPage={currentPage} 
-        onNavigate={setCurrentPage} 
+        onNavigate={handleNavigate} 
         themeConfig={themeConfig}
         loggedInUser={loggedInUser}
         onLogout={handleLogout}

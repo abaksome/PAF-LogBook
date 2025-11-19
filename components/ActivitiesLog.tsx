@@ -185,9 +185,10 @@ interface ActivitiesLogProps {
   updateTrainerComment: (activityId: string, comment: string) => void;
   themeConfig: ThemeConfig;
   loggedInUser: User;
+  setHasUnsavedChanges: (hasChanges: boolean) => void;
 }
 
-const ActivitiesLog: React.FC<ActivitiesLogProps> = ({ users, activities, addActivity, updateTrainerComment, themeConfig, loggedInUser }) => {
+const ActivitiesLog: React.FC<ActivitiesLogProps> = ({ users, activities, addActivity, updateTrainerComment, themeConfig, loggedInUser, setHasUnsavedChanges }) => {
   const trainees = users.filter(u => u.role === 'trainee');
   const [selectedTraineeId, setSelectedTraineeId] = useState<string>(loggedInUser.role === 'trainee' ? loggedInUser.id : (trainees[0]?.id || ''));
   const [activityDate, setActivityDate] = useState(new Date().toISOString().split('T')[0]);
@@ -224,6 +225,21 @@ const ActivitiesLog: React.FC<ActivitiesLogProps> = ({ users, activities, addAct
       setSelectedTraineeId(trainees[0].id);
     }
   }, [trainees, loggedInUser, selectedTraineeId]);
+
+  useEffect(() => {
+      // Check for unsaved changes
+      const hasChanges = Boolean(place || description || durationHours || skills.length > 0 || image || currentSkill);
+      setHasUnsavedChanges(hasChanges);
+      
+      const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+          if (hasChanges) {
+              e.preventDefault();
+              e.returnValue = '';
+          }
+      };
+      window.addEventListener('beforeunload', handleBeforeUnload);
+      return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [place, description, durationHours, skills, image, currentSkill, setHasUnsavedChanges]);
   
   const inputClasses = `mt-1 block w-full rounded-md border-slate-300 dark:bg-slate-700 dark:border-slate-600 dark:text-white dark:placeholder-slate-400 shadow-sm sm:text-sm ${themeConfig.primaryBorderFocus} ${themeConfig.primaryRing}`;
 
@@ -340,6 +356,7 @@ const ActivitiesLog: React.FC<ActivitiesLogProps> = ({ users, activities, addAct
         setSkills([]);
         setCurrentSkill('');
         setActivityDate(new Date().toISOString().split('T')[0]);
+        setHasUnsavedChanges(false);
     } catch (error) {
         console.error(error);
         alert("Failed to submit activity.");
@@ -544,7 +561,7 @@ const ActivitiesLog: React.FC<ActivitiesLogProps> = ({ users, activities, addAct
                         ) : (
                             <div className="mt-2 grid grid-cols-1 gap-3">
                                 {isUploading ? (
-                                    <div className="w-full rounded-md bg-slate-200 dark:bg-slate-700 h-10 relative overflow-hidden border border-slate-300 dark:border-slate-600">
+                                    <div className="w-1/2 rounded-md bg-slate-200 dark:bg-slate-700 h-10 relative overflow-hidden border border-slate-300 dark:border-slate-600">
                                         <div 
                                             className={`h-full ${themeConfig.primaryBg} transition-all duration-200 ease-out`} 
                                             style={{ width: `${uploadProgress}%` }}

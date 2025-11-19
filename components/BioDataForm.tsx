@@ -16,9 +16,10 @@ interface ProfileFormProps {
   onCancel: () => void; // To go back or close the form
   mode: 'create' | 'edit';
   themeConfig: ThemeConfig;
+  setHasUnsavedChanges: (hasChanges: boolean) => void;
 }
 
-const ProfileForm: React.FC<ProfileFormProps> = ({ allUsers, userToEdit, loggedInUser, onSave, onCancel, mode, themeConfig }) => {
+const ProfileForm: React.FC<ProfileFormProps> = ({ allUsers, userToEdit, loggedInUser, onSave, onCancel, mode, themeConfig, setHasUnsavedChanges }) => {
   const isSelfEdit = !userToEdit || userToEdit.id === loggedInUser.id;
   const targetUser = mode === 'create' ? null : (isSelfEdit ? loggedInUser : userToEdit);
 
@@ -37,15 +38,31 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ allUsers, userToEdit, loggedI
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const initialDataRef = useRef(getInitialFormState());
 
   useEffect(() => {
-    setFormData(getInitialFormState());
+    const initial = getInitialFormState();
+    setFormData(initial);
+    initialDataRef.current = initial;
+    setHasUnsavedChanges(false);
+
     if (mode === 'edit' && targetUser) {
       document.getElementById('profile-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    // Only re-initialize if the user ID changes or mode changes. 
-    // We purposely ignore object reference changes (which happen on background sync) to avoid overwriting local draft.
   }, [targetUser?.id, mode]);
+
+  useEffect(() => {
+      const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+          // Check against initial state
+          const isDirty = JSON.stringify(formData) !== JSON.stringify(initialDataRef.current);
+          if (isDirty) {
+              e.preventDefault();
+              e.returnValue = '';
+          }
+      };
+      window.addEventListener('beforeunload', handleBeforeUnload);
+      return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [formData]);
 
   const validate = () => {
     const errors: { [key: string]: string } = {};
@@ -91,7 +108,11 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ allUsers, userToEdit, loggedI
   
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData(prev => {
+        const newData = { ...prev, [name]: value };
+        setHasUnsavedChanges(JSON.stringify(newData) !== JSON.stringify(initialDataRef.current));
+        return newData;
+    });
     if(formErrors[name]) {
         setFormErrors(prev => ({...prev, [name]: ''}));
     }
@@ -115,7 +136,11 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ allUsers, userToEdit, loggedI
   };
 
   const handleCropSave = (croppedImage: string) => {
-    setFormData(prev => ({ ...prev, profilePictureUrl: croppedImage }));
+    setFormData(prev => {
+        const newData = { ...prev, profilePictureUrl: croppedImage };
+        setHasUnsavedChanges(true);
+        return newData;
+    });
     setImageToCrop(null);
   };
     
@@ -141,11 +166,14 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ allUsers, userToEdit, loggedI
     
     try {
         await onSave(finalUserData, formData.newPassword);
+        setHasUnsavedChanges(false);
         setIsSaved(true);
         setTimeout(() => {
             setIsSaved(false);
             if (mode === 'create') {
-                setFormData(getInitialFormState());
+                const reset = getInitialFormState();
+                setFormData(reset);
+                initialDataRef.current = reset;
             }
             onCancel();
         }, 1500);
@@ -172,7 +200,7 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ allUsers, userToEdit, loggedI
           { label: "At least 8 characters", feedback: "too short (8+)", met: password.length >= 8 },
           { label: "Contains a number", feedback: "missing numbers", met: /\d/.test(password) },
           { label: "Contains uppercase letter", feedback: "missing uppercase letters", met: /[A-Z]/.test(password) },
-          { label: "Contains lowercase letter", feedback: "missing lowercase letters", met: /[a-z]/.test(password) },
+          { label: "Contains lowercase letter", feedback: "missing uppercase letters", met: /[a-z]/.test(password) },
           { label: "Contains special character", feedback: "missing special characters", met: /[^A-Za-z0-9]/.test(password) },
       ];
       const metCount = criteria.filter(c => c.met).length;
