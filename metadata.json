@@ -1,0 +1,7 @@
+{
+  "name": "PAF Youth Centre LogBook",
+  "description": "A comprehensive digital logbook for trainees at the Peter Akinola Foundation Youth Centre for Industrial Training. It allows trainees to manage their bio-data, log daily activities with pictorial evidence, track attendance, and enables trainers and verifiers to monitor, comment on, and approve their work.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
